@@ -1,0 +1,10 @@
+# Gambar proyek dan hasil konversi tidak ikut diunggah.
+*.pdf
+*.dwg
+*.dxf
+*.png
+*_images/
+contoh/
+!assets/*.png
+dist/
+__pycache__/
