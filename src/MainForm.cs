@@ -15,23 +15,28 @@ namespace PdfCad
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
-            BackColor = Color.FromArgb(138, 138, 138);
+            BackColor = Theme.Canvas;
             Cursor = Cursors.Cross;
         }
     }
 
     internal sealed class MainForm : Form
     {
-        private readonly Preview preview = new Preview { Dock = DockStyle.Fill };
-        private readonly NumericUpDown pageBox = new NumericUpDown { Minimum = 1, Maximum = 9999, Width = 70 };
-        private readonly Label total = new Label { AutoSize = true, Margin = new Padding(3, 7, 3, 0) };
-        private readonly RadioButton remove = new RadioButton { Text = "Hapus", AutoSize = true, Checked = true };
-        private readonly RadioButton keep = new RadioButton { Text = "Pertahankan", AutoSize = true };
-        private readonly RadioButton dwg = new RadioButton { Text = "DWG", AutoSize = true, Checked = true };
-        private readonly RadioButton dxf = new RadioButton { Text = "DXF", AutoSize = true };
-        private readonly TextBox scaleBox = new TextBox { Text = "1", Width = 60 };
-        private readonly Label status = new Label { AutoSize = true, Text = "Pilih file PDF atau arsip (ZIP, RAR, 7z) untuk memulai." };
-        private readonly ProgressBar progress = new ProgressBar { Width = 140, Style = ProgressBarStyle.Marquee, Visible = false };
+        private readonly Preview preview = new Preview { Dock = DockStyle.Fill, AllowDrop = true };
+        private readonly NumericUpDown pageBox = new NumericUpDown { Minimum = 1, Maximum = 9999, Width = 80 };
+        private readonly Label total = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(8, 5, 0, 0) };
+        private readonly RadioButton remove = Theme.Segment("Hapus", true);
+        private readonly RadioButton keep = Theme.Segment("Pertahankan", false);
+        private readonly RadioButton dwg = Theme.Segment("DWG", true);
+        private readonly RadioButton dxf = Theme.Segment("DXF", false);
+        private readonly TextBox scaleBox = new TextBox { Text = "1", Width = 80, BorderStyle = BorderStyle.FixedSingle };
+        private readonly Label status = new Label
+        {
+            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true,
+            ForeColor = Theme.Muted, Text = "Pilih file PDF atau arsip (ZIP, RAR, 7z) untuk memulai."
+        };
+        private readonly ProgressBar progress = new ProgressBar { Width = 160, Dock = DockStyle.Right, Style = ProgressBarStyle.Marquee, Visible = false };
+        private readonly Button updateButton = Theme.Button("Periksa pembaruan", Color.White, Theme.Ink);
         private readonly List<Control> busyControls = new List<Control>();
 
         private string pdf;
@@ -46,40 +51,36 @@ namespace PdfCad
         public MainForm()
         {
             Text = "Pdf CAD " + Updater.Current.ToString(3);
-            Font = new Font("Segoe UI", 9f);
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.White;
+            ForeColor = Theme.Ink;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            Size = new Size(1100, 800);
-            MinimumSize = new Size(900, 560);
+            ClientSize = new Size(1140, 760);
+            MinimumSize = new Size(960, 700);
             StartPosition = FormStartPosition.CenterScreen;
+            KeyPreview = true;
 
-            var open = Button("Buka...", (s, e) => OpenPdf());
-            var show = Button("Tampilkan", async (s, e) => await LoadPage());
-            var file = Row(open, Caption("Halaman"), pageBox, show, total);
-
-            var reset = Button("Deteksi ulang area", (s, e) => { area = detected; preview.Invalidate(); });
-            // Tiap kelompok radio punya panel sendiri supaya pilihannya tidak saling membatalkan.
-            var options = Row(Caption("Frame + kop"), Row(remove, keep), reset,
-                              Caption("Format"), Row(dwg, dxf), Caption("Faktor skala"), scaleBox);
-            busyControls.Add(options);
-            busyControls.Add(file);
-
-            var one = Button("Ekspor halaman ini...", async (s, e) => await ExportOne());
-            var all = Button("Ekspor semua halaman...", async (s, e) => await ExportAll());
-            var actions = Row(progress, one, all);
-            actions.Dock = DockStyle.Right;
-            busyControls.Add(actions);
-            status.Location = new Point(8, 12);
-            var footer = new Panel { Dock = DockStyle.Bottom, Height = 44 };
-            footer.Controls.Add(status);
-            footer.Controls.Add(actions);
-
-            file.Dock = DockStyle.Top;
-            options.Dock = DockStyle.Top;
             Controls.Add(preview);
-            Controls.Add(options);
-            Controls.Add(file);
-            Controls.Add(footer);
+            Controls.Add(BuildStatusBar());
+            Controls.Add(BuildSidebar());
+            Controls.Add(BuildHeader());
+            ResumeLayout(false);
+            PerformLayout();
+
+            pageBox.KeyDown += async (s, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                await LoadPage();
+            };
+            preview.DragEnter += (s, e) =>
+            {
+                if (!busy && e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
+            };
+            preview.DragDrop += (s, e) => OpenPath(((string[])e.Data.GetData(DataFormats.FileDrop))[0]);
 
             remove.CheckedChanged += (s, e) => preview.Invalidate();
             preview.Paint += PaintPreview;
@@ -89,7 +90,7 @@ namespace PdfCad
             };
             preview.MouseMove += (s, e) => { if (dragStart.HasValue) { dragEnd = e.Location; preview.Invalidate(); } };
             preview.MouseUp += EndDrag;
-            Shown += async (s, e) => await CheckUpdate();
+            Shown += async (s, e) => await CheckUpdate(false);
             FormClosing += (s, e) =>
             {
                 if (busy && MessageBox.Show(this, "Konversi masih berjalan. Tutup aplikasi?", "Tutup",
@@ -98,32 +99,120 @@ namespace PdfCad
             FormClosed += (s, e) => Delete(extracted);
         }
 
-        private static FlowLayoutPanel Row(params Control[] controls)
+        private Control BuildHeader()
         {
-            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Padding = new Padding(2) };
-            row.Controls.AddRange(controls);
+            var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Navy };
+            var logo = new PictureBox
+            {
+                Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom,
+                Location = new Point(18, 14), Size = new Size(36, 36)
+            };
+            var name = new Label
+            {
+                Text = "Pdf CAD", ForeColor = Color.White, AutoSize = true,
+                Font = new Font("Segoe UI Semibold", 15f), Location = new Point(64, 8)
+            };
+            var subtitle = new Label
+            {
+                Text = "PDF ke DWG dan DXF", ForeColor = Color.FromArgb(185, 201, 217),
+                AutoSize = true, Location = new Point(66, 38), Font = new Font("Segoe UI", 8.5f)
+            };
+            header.Controls.AddRange(new Control[] { logo, name, subtitle });
+            return header;
+        }
+
+        private Control BuildSidebar()
+        {
+            var side = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(18, 16, 18, 14) };
+            side.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            Action<Control> add = control =>
+            {
+                side.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                side.Controls.Add(control);
+            };
+
+            var open = Theme.Button("Buka PDF atau arsip", Theme.Navy, Color.White);
+            open.Click += (s, e) => OpenPdf();
+            open.Dock = DockStyle.Top;
+            add(open);
+
+            add(Theme.Caption("Halaman"));
+            var pageRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            var show = Theme.Button("Tampilkan", Color.White, Theme.Ink);
+            show.Size = new Size(92, 30);
+            show.Margin = new Padding(8, 0, 0, 0);
+            show.Click += async (s, e) => await LoadPage();
+            pageBox.Margin = new Padding(0, 3, 0, 0);
+            pageRow.Controls.AddRange(new Control[] { pageBox, total, show });
+            add(pageRow);
+
+            add(Theme.Caption("Frame dan kop"));
+            add(Segments(remove, keep));
+            var reset = Theme.Button("Deteksi ulang area", Color.White, Theme.Ink);
+            reset.Click += (s, e) => { area = detected; preview.Invalidate(); };
+            reset.Dock = DockStyle.Top;
+            reset.Height = 32;
+            add(reset);
+
+            add(Theme.Caption("Format keluaran"));
+            add(Segments(dwg, dxf));
+            add(Theme.Caption("Faktor skala"));
+            add(scaleBox);
+
+            // Baris kosong mendorong tombol ekspor ke bawah.
+            side.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            side.Controls.Add(new Panel { Height = 0 });
+
+            var one = Theme.Button("Ekspor halaman ini", Theme.Orange, Theme.Navy);
+            one.Font = new Font("Segoe UI Semibold", 10f);
+            one.Click += async (s, e) => await ExportOne();
+            var all = Theme.Button("Ekspor semua ke 1 file", Color.White, Theme.Ink);
+            all.Click += async (s, e) => await ExportAll();
+            updateButton.Click += async (s, e) => await CheckUpdate(true);
+            foreach (var button in new[] { one, all, updateButton })
+            {
+                button.Dock = DockStyle.Top;
+                add(button);
+            }
+            add(new Label
+            {
+                Text = "Versi " + Updater.Current.ToString(3), ForeColor = Theme.Muted,
+                AutoSize = false, Height = 20, Dock = DockStyle.Top, TextAlign = ContentAlignment.MiddleCenter
+            });
+
+            busyControls.Add(side);
+            var frame = new Panel { Dock = DockStyle.Left, Width = 280 };
+            frame.Controls.Add(side);
+            frame.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 1, BackColor = Theme.Line });
+            return frame;
+        }
+
+        private static Control Segments(RadioButton first, RadioButton second)
+        {
+            var row = new TableLayoutPanel { ColumnCount = 2, Height = 40, Dock = DockStyle.Top, Margin = new Padding(0) };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            first.Dock = second.Dock = DockStyle.Fill;
+            first.Margin = new Padding(3, 0, 0, 6);
+            second.Margin = new Padding(0, 0, 3, 6);
+            row.Controls.Add(first, 0, 0);
+            row.Controls.Add(second, 1, 0);
             return row;
         }
 
-        private static Label Caption(string text)
+        private Control BuildStatusBar()
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(14, 7, 3, 0) };
-        }
-
-        private static Button Button(string text, EventHandler click)
-        {
-            var button = new Button { Text = text, AutoSize = true };
-            button.Click += click;
-            return button;
+            var bar = new Panel { Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(14, 7, 14, 7) };
+            bar.Controls.Add(status);
+            bar.Controls.Add(progress);
+            return bar;
         }
 
         private void SetBusy(bool value, string message)
         {
             busy = value;
             progress.Visible = value;
-            foreach (var control in busyControls)
-                foreach (Control child in control.Controls)
-                    if (child != progress) child.Enabled = !value;
+            foreach (var control in busyControls) control.Enabled = !value;
             if (message != null) status.Text = message;
         }
 
@@ -251,12 +340,21 @@ namespace PdfCad
 
         private void PaintPreview(object sender, PaintEventArgs e)
         {
-            if (page == null) return;
+            if (page == null)
+            {
+                using (var title = new Font("Segoe UI Semibold", 14f))
+                {
+                    const TextFormatFlags centre = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
+                    TextRenderer.DrawText(e.Graphics, "Seret file PDF, ZIP, RAR, atau 7z ke sini", title,
+                        preview.ClientRectangle, Theme.Muted, centre);
+                }
+                return;
+            }
             var bounds = ImageBounds();
             e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
             e.Graphics.DrawImage(page.Image, bounds);
             if (!remove.Checked) return;
-            using (var pen = new Pen(Color.FromArgb(224, 0, 0), 2))
+            using (var pen = new Pen(Theme.Orange, 3))
             {
                 if (dragStart.HasValue)
                 {
@@ -341,7 +439,7 @@ namespace PdfCad
             catch (Exception error) { Fail(error); }
         }
 
-        // Tiap halaman memakai area deteksi otomatisnya, bukan kotak yang digambar manual.
+        // Semua halaman masuk satu file; tiap halaman memakai area deteksi otomatisnya.
         private async Task ExportAll()
         {
             if (busy) return;
@@ -349,71 +447,73 @@ namespace PdfCad
             double scale;
             if (!TryScale(out scale)) return;
 
-            string folder, kind = Extension, source = pdf;
-            using (var dialog = new FolderBrowserDialog { Description = "Folder untuk file " + kind.ToUpperInvariant() })
+            string kind = Extension, source = pdf, target;
+            using (var dialog = new SaveFileDialog
+            {
+                Title = "Simpan semua halaman ke satu file",
+                Filter = kind.ToUpperInvariant() + "|*." + kind,
+                DefaultExt = kind,
+                FileName = Path.GetFileNameWithoutExtension(pdf) + "_semua." + kind
+            })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                folder = dialog.SelectedPath;
+                target = dialog.FileName;
             }
 
             int count = page.PageCount;
-            var targets = new string[count];
-            var existing = new List<int>();
-            for (int i = 0; i < count; i++)
-            {
-                string name = Path.GetFileNameWithoutExtension(source) + "_hal" + (i + 1).ToString("00");
-                targets[i] = Path.Combine(folder, name + "." + kind);
-                // Folder gambar ikut dihitung karena isinya juga bisa tertimpa.
-                if (File.Exists(targets[i]) || Directory.Exists(Path.Combine(folder, name + "_images"))) existing.Add(i);
-            }
-            bool overwrite = false;
-            if (existing.Count > 0)
-            {
-                var answer = MessageBox.Show(this,
-                    existing.Count + " dari " + count + " halaman sudah ada di folder ini.\n\n" +
-                    "Ya: timpa.\nTidak: lewati yang sudah ada.\nBatal: tidak mengekspor.",
-                    "File sudah ada", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-                if (answer == DialogResult.Cancel) return;
-                overwrite = answer == DialogResult.Yes;
-            }
-            int skipped = overwrite ? 0 : existing.Count;
             bool crop = remove.Checked;
-            var failed = new List<string>();
-            SetBusy(true, "Memulai ekspor...");
-            for (int number = 1; number <= count; number++)
+            SetBusy(true, "Menyiapkan halaman...");
+            try
             {
-                if (!overwrite && existing.Contains(number - 1)) continue;
-                status.Text = "Mengekspor halaman " + number + " dari " + count + "...";
-                try
+                var pages = new List<Converter.Page>();
+                for (int number = 1; number <= count; number++)
                 {
-                    Area? chosen = null;
-                    Area ink;
+                    status.Text = "Membaca halaman " + number + " dari " + count + "...";
                     using (Rendered rendered = await PdfPage.Render(source, number))
-                    {
-                        ink = rendered.Ink;
-                        if (crop) chosen = PdfPage.DetectArea(rendered);
-                    }
-                    int current = number;
-                    string target = targets[number - 1];
-                    await Task.Run(() => Converter.Convert(source, current, target, chosen, ink, scale));
+                        pages.Add(new Converter.Page
+                        {
+                            Number = number,
+                            Ink = rendered.Ink,
+                            Area = crop ? PdfPage.DetectArea(rendered) : (Area?)null
+                        });
                 }
-                catch (Exception error) { failed.Add("Halaman " + number + ": " + error.Message); }
+
+                Action<string> report = message => BeginInvoke((Action)(() => status.Text = message));
+                var failed = await Task.Run(() => Converter.ConvertMerged(source, pages, target, scale, report));
+                SetBusy(false, "Tersimpan: " + target + " (" + (count - failed.Count) + " halaman)");
+                if (failed.Count > 0)
+                    MessageBox.Show(this, string.Join("\n", failed.GetRange(0, Math.Min(10, failed.Count))),
+                                    "Sebagian halaman tidak masuk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            SetBusy(false, "Selesai: " + (count - failed.Count - skipped) + " dari " + count + " halaman" +
-                           (skipped > 0 ? " (" + skipped + " dilewati)" : "") + " di " + folder);
-            if (failed.Count > 0)
-                MessageBox.Show(this, string.Join("\n", failed.GetRange(0, Math.Min(10, failed.Count))),
-                                "Sebagian gagal", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            catch (Exception error) { Fail(error); }
         }
 
-        private async Task CheckUpdate()
+        // manual == true: diminta lewat tombol, jadi hasil dan kegagalannya selalu diberitahukan.
+        private async Task CheckUpdate(bool manual)
         {
-            Updater.RemoveOldVersion();
+            if (!manual) Updater.RemoveOldVersion();
+            if (busy) return;
             Release release;
-            // Tanpa internet aplikasi tetap dipakai seperti biasa.
+            updateButton.Enabled = false;
             try { release = await Updater.Check(); }
-            catch (Exception) { return; }
-            if (release == null || busy) return;
+            catch (Exception error)
+            {
+                // Saat dibuka tanpa internet, aplikasi tetap dipakai seperti biasa.
+                if (manual)
+                    MessageBox.Show(this, "Tidak bisa memeriksa pembaruan: " + error.Message, "Pembaruan",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { updateButton.Enabled = true; }
+
+            if (release == null)
+            {
+                if (manual)
+                    MessageBox.Show(this, "Anda sudah memakai versi terbaru (" + Updater.Current.ToString(3) + ").",
+                                    "Pembaruan", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (busy) return;
 
             if (MessageBox.Show(this, "Versi " + release.Version.ToString(3) + " tersedia. Pasang sekarang?", "Pembaruan",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;

@@ -15,11 +15,11 @@ Unduh `PdfCAD-Setup.exe` dari halaman Releases untuk memasang, atau `PdfCAD.exe`
 
 1. Klik **Buka**, pilih PDF atau arsip ZIP, RAR, atau 7z. Jika arsip berisi beberapa PDF, pilih salah satunya. Lalu pilih halaman dan klik **Tampilkan**.
 2. Frame + kop: pilih **Hapus** atau **Pertahankan**. Kotak merah menunjukkan area yang disimpan; seret di pratinjau untuk menggantinya.
-3. Pilih DWG atau DXF, lalu ekspor satu halaman atau semua halaman.
+3. Pilih DWG atau DXF, lalu klik **Ekspor halaman ini**, atau **Ekspor semua ke 1 file** untuk menaruh seluruh halaman berjajar dalam satu DWG/DXF.
 
 ## Catatan
 
-- Ekspor semua halaman memakai area deteksi otomatis per halaman.
+- Ekspor semua memakai area deteksi otomatis per halaman.
 - Gambar raster disimpan di folder `<nama file>_images`; pindahkan bersama file CAD-nya.
 - Faktor skala 1 berarti milimeter (ukuran kertas, atau skala ukur yang dibawa PDF).
 - PDF hasil scan tidak didukung.
@@ -27,7 +27,7 @@ Unduh `PdfCAD-Setup.exe` dari halaman Releases untuk memasang, atau `PdfCAD.exe`
 
 ## Pembaruan otomatis
 
-Saat dibuka, aplikasi memeriksa rilis terbaru di GitHub. Jika ada versi baru, ia menawarkan untuk memasangnya, memeriksa hash SHA-256 unduhan, lalu membuka ulang.
+Saat dibuka, atau saat tombol **Periksa pembaruan** diklik, aplikasi memeriksa rilis terbaru di GitHub. Jika ada versi baru, ia menawarkan untuk memasangnya, memeriksa hash SHA-256 unduhan, lalu membuka ulang.
 
 ## Merilis versi baru
 
