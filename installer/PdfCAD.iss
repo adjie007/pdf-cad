@@ -7,6 +7,7 @@
 AppId={{6F3A1C52-9D4E-4B7A-A1F0-7C2E5B9D8E14}
 AppName=Pdf CAD
 AppVersion={#AppVersion}
+LicenseFile=..\LICENSE
 DefaultDirName={localappdata}\Programs\PdfCAD
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest

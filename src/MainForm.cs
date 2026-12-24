@@ -289,11 +289,32 @@ namespace PdfCad
             }
 
             int count = page.PageCount;
+            var targets = new string[count];
+            var existing = new List<int>();
+            for (int i = 0; i < count; i++)
+            {
+                string name = Path.GetFileNameWithoutExtension(source) + "_hal" + (i + 1).ToString("00");
+                targets[i] = Path.Combine(folder, name + "." + kind);
+                // Folder gambar ikut dihitung karena isinya juga bisa tertimpa.
+                if (File.Exists(targets[i]) || Directory.Exists(Path.Combine(folder, name + "_images"))) existing.Add(i);
+            }
+            bool overwrite = false;
+            if (existing.Count > 0)
+            {
+                var answer = MessageBox.Show(this,
+                    existing.Count + " dari " + count + " halaman sudah ada di folder ini.\n\n" +
+                    "Ya: timpa.\nTidak: lewati yang sudah ada.\nBatal: tidak mengekspor.",
+                    "File sudah ada", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (answer == DialogResult.Cancel) return;
+                overwrite = answer == DialogResult.Yes;
+            }
+            int skipped = overwrite ? 0 : existing.Count;
             bool crop = remove.Checked;
             var failed = new List<string>();
             SetBusy(true, "Memulai ekspor...");
             for (int number = 1; number <= count; number++)
             {
+                if (!overwrite && existing.Contains(number - 1)) continue;
                 status.Text = "Mengekspor halaman " + number + " dari " + count + "...";
                 try
                 {
@@ -305,12 +326,13 @@ namespace PdfCad
                         if (crop) chosen = PdfPage.DetectArea(rendered);
                     }
                     int current = number;
-                    string target = Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + "_hal" + number.ToString("00") + "." + kind);
+                    string target = targets[number - 1];
                     await Task.Run(() => Converter.Convert(source, current, target, chosen, ink, scale));
                 }
                 catch (Exception error) { failed.Add("Halaman " + number + ": " + error.Message); }
             }
-            SetBusy(false, "Selesai: " + (count - failed.Count) + " dari " + count + " halaman di " + folder);
+            SetBusy(false, "Selesai: " + (count - failed.Count - skipped) + " dari " + count + " halaman" +
+                           (skipped > 0 ? " (" + skipped + " dilewati)" : "") + " di " + folder);
             if (failed.Count > 0)
                 MessageBox.Show(this, string.Join("\n", failed.GetRange(0, Math.Min(10, failed.Count))),
                                 "Sebagian gagal", MessageBoxButtons.OK, MessageBoxIcon.Warning);

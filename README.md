@@ -33,3 +33,11 @@ Saat dibuka, aplikasi memeriksa rilis terbaru di GitHub. Jika ada versi baru, ia
 Buat tag `vX.Y.Z` lalu push. GitHub Actions membuat `.exe` dan menempelkannya ke rilis.
 
 Build lokal (opsional): `./build.ps1 -Version 1.0.0`
+
+## Lisensi
+
+[MIT](LICENSE).
+
+## Merek dagang
+
+Autodesk, AutoCAD, dan DWG adalah merek dagang milik Autodesk, Inc. DWG adalah format file asli AutoCAD. Proyek ini tidak berafiliasi dengan, dan tidak didukung atau disahkan oleh, Autodesk. Aplikasi ini memerlukan AutoCAD berlisensi yang dipasang sendiri oleh pengguna.

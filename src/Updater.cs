@@ -51,6 +51,11 @@ namespace PdfCad
                 .ToDictionary(a => (string)a["name"], a => (string)a["browser_download_url"]);
             if (!assets.ContainsKey("PdfCAD.exe") || !assets.ContainsKey("PdfCAD.exe.sha256")) return null;
 
+            // Hanya unduh dari rilis repositori ini.
+            string prefix = "https://github.com/" + BuildInfo.Repository + "/releases/download/";
+            if (!assets["PdfCAD.exe"].StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                !assets["PdfCAD.exe.sha256"].StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+
             return new Release { Version = version, ExeUrl = assets["PdfCAD.exe"], HashUrl = assets["PdfCAD.exe.sha256"] };
         }
 
