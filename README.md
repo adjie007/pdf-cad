@@ -13,7 +13,7 @@ Aplikasi Windows untuk mengubah halaman PDF vektor menjadi DWG atau DXF, dengan 
 
 Unduh `PdfCAD-Setup.exe` dari halaman Releases untuk memasang, atau `PdfCAD.exe` untuk langsung dijalankan tanpa instalasi.
 
-1. Buka PDF, pilih halaman, klik **Tampilkan**.
+1. Klik **Buka**, pilih PDF atau arsip ZIP, RAR, atau 7z. Jika arsip berisi beberapa PDF, pilih salah satunya. Lalu pilih halaman dan klik **Tampilkan**.
 2. Frame + kop: pilih **Hapus** atau **Pertahankan**. Kotak merah menunjukkan area yang disimpan; seret di pratinjau untuk menggantinya.
 3. Pilih DWG atau DXF, lalu ekspor satu halaman atau semua halaman.
 
@@ -23,6 +23,7 @@ Unduh `PdfCAD-Setup.exe` dari halaman Releases untuk memasang, atau `PdfCAD.exe`
 - Gambar raster disimpan di folder `<nama file>_images`; pindahkan bersama file CAD-nya.
 - Faktor skala 1 berarti milimeter (ukuran kertas, atau skala ukur yang dibawa PDF).
 - PDF hasil scan tidak didukung.
+- Arsip berkata sandi tidak didukung. RAR dan 7z dibaca dengan `tar.exe` bawaan Windows, atau 7-Zip / WinRAR bila terpasang.
 
 ## Pembaruan otomatis
 

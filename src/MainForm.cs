@@ -30,11 +30,12 @@ namespace PdfCad
         private readonly RadioButton dwg = new RadioButton { Text = "DWG", AutoSize = true, Checked = true };
         private readonly RadioButton dxf = new RadioButton { Text = "DXF", AutoSize = true };
         private readonly TextBox scaleBox = new TextBox { Text = "1", Width = 60 };
-        private readonly Label status = new Label { AutoSize = true, Text = "Pilih file PDF untuk memulai." };
+        private readonly Label status = new Label { AutoSize = true, Text = "Pilih file PDF atau arsip (ZIP, RAR, 7z) untuk memulai." };
         private readonly ProgressBar progress = new ProgressBar { Width = 140, Style = ProgressBarStyle.Marquee, Visible = false };
         private readonly List<Control> busyControls = new List<Control>();
 
         private string pdf;
+        private string extracted;   // folder sementara berisi PDF dari arsip
         private Rendered page;
         private int shownPage;
         private Area area, detected;
@@ -52,7 +53,7 @@ namespace PdfCad
             MinimumSize = new Size(900, 560);
             StartPosition = FormStartPosition.CenterScreen;
 
-            var open = Button("Buka PDF...", (s, e) => OpenPdf());
+            var open = Button("Buka...", (s, e) => OpenPdf());
             var show = Button("Tampilkan", async (s, e) => await LoadPage());
             var file = Row(open, Caption("Halaman"), pageBox, show, total);
 
@@ -94,6 +95,7 @@ namespace PdfCad
                 if (busy && MessageBox.Show(this, "Konversi masih berjalan. Tutup aplikasi?", "Tutup",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No) e.Cancel = true;
             };
+            FormClosed += (s, e) => Delete(extracted);
         }
 
         private static FlowLayoutPanel Row(params Control[] controls)
@@ -133,16 +135,82 @@ namespace PdfCad
 
         private void OpenPdf()
         {
-            using (var dialog = new OpenFileDialog { Filter = "PDF|*.pdf", Title = "Pilih PDF" })
+            using (var dialog = new OpenFileDialog { Filter = Archive.Filter, Title = "Pilih PDF atau arsip" })
             {
-                if (dialog.ShowDialog(this) == DialogResult.OK) SetPdf(dialog.FileName);
+                if (dialog.ShowDialog(this) == DialogResult.OK) OpenPath(dialog.FileName);
             }
         }
 
-        public async void SetPdf(string path)
+        public async void OpenPath(string path)
+        {
+            if (busy) return;
+            if (!Archive.IsArchive(path))
+            {
+                Delete(extracted);
+                extracted = null;
+                await SetPdf(path, Path.GetFileName(path));
+                return;
+            }
+
+            string folder = Path.Combine(Path.GetTempPath(), "pdfcad_arsip_" + Guid.NewGuid().ToString("N"));
+            SetBusy(true, "Mengekstrak " + Path.GetFileName(path) + "...");
+            ArchivedPdf chosen = null;
+            try
+            {
+                var files = await Task.Run(() => Archive.Extract(path, folder));
+                SetBusy(false, "");
+                chosen = files.Count == 1 ? files[0] : Choose(files);
+            }
+            catch (Exception error) { Fail(error); }
+
+            if (chosen == null)
+            {
+                Delete(folder);
+                return;
+            }
+            Delete(extracted);
+            extracted = folder;
+            await SetPdf(chosen.Path, Path.GetFileName(path) + " > " + chosen.Name);
+        }
+
+        private ArchivedPdf Choose(List<ArchivedPdf> files)
+        {
+            using (var dialog = new Form
+            {
+                Text = "Pilih PDF di dalam arsip", Font = Font, Size = new Size(560, 420),
+                StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+                MinimizeBox = false, MaximizeBox = false, ShowIcon = false
+            })
+            {
+                var list = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+                foreach (var file in files) list.Items.Add(file);
+                list.SelectedIndex = 0;
+                var ok = new Button { Text = "Buka", AutoSize = true, DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Batal", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
+                buttons.Controls.Add(cancel);
+                buttons.Controls.Add(ok);
+                list.DoubleClick += (s, e) => dialog.DialogResult = DialogResult.OK;
+                dialog.Controls.Add(list);
+                dialog.Controls.Add(buttons);
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+                return dialog.ShowDialog(this) == DialogResult.OK ? (ArchivedPdf)list.SelectedItem : null;
+            }
+        }
+
+        private static void Delete(string folder)
+        {
+            if (folder == null) return;
+            try { Directory.Delete(folder, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private async Task SetPdf(string path, string label)
         {
             pdf = path;
-            Text = "Pdf CAD " + Updater.Current.ToString(3) + " : " + Path.GetFileName(path);
+            Text = "Pdf CAD " + Updater.Current.ToString(3) + " : " + label;
             pageBox.Maximum = 9999;
             pageBox.Value = 1;
             total.Text = "";

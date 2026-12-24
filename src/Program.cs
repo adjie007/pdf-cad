@@ -18,7 +18,7 @@ namespace PdfCad
             Application.SetCompatibleTextRenderingDefault(false);
             using (var splash = new Splash()) splash.ShowDialog();
             var form = new MainForm();
-            if (args.Length == 1 && File.Exists(args[0])) form.Shown += (s, e) => form.SetPdf(args[0]);
+            if (args.Length == 1 && File.Exists(args[0])) form.Shown += (s, e) => form.OpenPath(args[0]);
             Application.Run(form);
             return 0;
         }

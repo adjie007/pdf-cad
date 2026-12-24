@@ -22,7 +22,7 @@ namespace PdfCad { internal static class BuildInfo { public const string Reposit
 "@ | Set-Content -Path $info -Encoding utf8
 
 $references = @(
-    "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "System.Web.Extensions.dll",
+    "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll", "System.Web.Extensions.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll",
     "System.Runtime.dll", "System.Runtime.WindowsRuntime.dll", "System.Runtime.InteropServices.WindowsRuntime.dll"
 ) | ForEach-Object { "/reference:$(Join-Path $framework $_)" }
 $references += "Windows.Data", "Windows.Foundation", "Windows.Storage" |
