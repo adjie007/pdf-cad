@@ -29,7 +29,7 @@ class App(TkinterDnD.Tk):
         self.unit = self.winfo_fpixels("1i") / 96  # faktor DPI
         self.title(f"Pdf CAD {updater.VERSION}")
         self.geometry(f"{self.px(1140)}x{self.px(760)}")
-        self.minsize(self.px(960), self.px(700))
+        self.minsize(self.px(500), self.px(700))  # cukup sempit untuk layar terbagi
         self.configure(bg=WHITE)
         self.option_add("*Font", ("Segoe UI", 10))
         self.iconbitmap(default=str(ASSETS / "logo.ico"))
