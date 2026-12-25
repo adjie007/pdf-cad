@@ -29,6 +29,9 @@ def main():
     if len(args) >= 4 and args[0] == "--convert":
         return command_line(args[1:])
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    if len(args) == 2 and args[0] == "--selftest":
+        import selftest
+        return selftest.run(args[1])
 
     from ui import App
 

@@ -31,6 +31,14 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
           ./build.ps1 -Version $version -Repository $env:GITHUB_REPOSITORY
 
+      - name: Uji exe
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $run = Start-Process dist\PdfCAD.exe -ArgumentList "--selftest", "selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          if ($run.ExitCode -ne 0) { throw "Uji exe gagal." }
+
       # Memakai Inno Setup bawaan runner; tidak mengunduh apa pun saat build.
       - name: Build installer
         shell: pwsh
