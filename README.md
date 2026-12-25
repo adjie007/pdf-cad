@@ -33,7 +33,11 @@ Saat dibuka, atau saat tombol **Periksa pembaruan** diklik, aplikasi memeriksa r
 
 Buat tag `vX.Y.Z` lalu push. GitHub Actions membuat `.exe` dan menempelkannya ke rilis.
 
-Build lokal (opsional): `./build.ps1 -Version 1.0.0`
+Build lokal (opsional): `pip install -r requirements.txt`, lalu `./build.ps1 -Version 1.0.0`. Menjalankan dari sumber: `python src/main.py`.
+
+## Komponen pihak ketiga
+
+Lihat [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Lisensi
 

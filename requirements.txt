@@ -1,0 +1,4 @@
+pypdfium2==5.16.0
+tkinterdnd2==0.7.0
+pillow==13.0.0
+pyinstaller==6.22.3

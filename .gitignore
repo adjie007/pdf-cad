@@ -8,3 +8,5 @@ contoh/
 !assets/*.png
 dist/
 __pycache__/
+build/
+src/build_info.py
