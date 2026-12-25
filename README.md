@@ -17,6 +17,8 @@ Unduh `PdfCAD-Setup.exe` dari halaman Releases untuk memasang, atau `PdfCAD.exe`
 2. Frame + kop: pilih **Hapus** atau **Pertahankan**. Kotak merah menunjukkan area yang disimpan; seret di pratinjau untuk menggantinya.
 3. Pilih DWG atau DXF, lalu klik **Ekspor halaman ini**, atau **Ekspor semua ke 1 file** untuk menaruh seluruh halaman berjajar dalam satu DWG/DXF.
 
+Panel kiri bisa disembunyikan atau ditampilkan lewat tombol ☰ di pojok kiri atas, atau **Ctrl+B**.
+
 ## Catatan
 
 - Ekspor semua memakai area deteksi otomatis per halaman.

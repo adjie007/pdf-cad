@@ -83,9 +83,12 @@ class App(TkinterDnD.Tk):
         header = tk.Frame(self, bg=NAVY, height=self.px(64))
         header.pack(side="top", fill="x")
         header.pack_propagate(False)
+        tk.Button(header, text="\u2630", command=self.toggle_sidebar, bg=NAVY, fg=WHITE, relief="flat",
+                  borderwidth=0, activebackground="#24486e", activeforeground=WHITE, cursor="hand2",
+                  font=("Segoe UI Symbol", 14), width=3).pack(side="left", fill="y")
         logo = Image.open(ASSETS / "logo.png").resize((self.px(36), self.px(36)), Image.Resampling.LANCZOS)
         self.logo = ImageTk.PhotoImage(logo)
-        tk.Label(header, image=self.logo, bg=NAVY).pack(side="left", padx=self.px(18))
+        tk.Label(header, image=self.logo, bg=NAVY).pack(side="left", padx=self.px(12))
         names = tk.Frame(header, bg=NAVY)
         names.pack(side="left")
         tk.Label(names, text="Pdf CAD", bg=NAVY, fg=WHITE, font=("Segoe UI Semibold", 15)).pack(anchor="w")
@@ -125,7 +128,10 @@ class App(TkinterDnD.Tk):
         side = tk.Frame(self, bg=WHITE, width=self.px(280), padx=self.px(18), pady=self.px(16))
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
-        tk.Frame(self, bg=LINE, width=1).pack(side="left", fill="y")
+        divider = tk.Frame(self, bg=LINE, width=1)
+        divider.pack(side="left", fill="y")
+        self.sidebar = (side, divider)
+        self.bind("<Control-b>", lambda _e: self.toggle_sidebar())
 
         self._button(side, "Buka PDF atau arsip", self.open_dialog, NAVY, WHITE).pack(fill="x")
 
@@ -157,6 +163,14 @@ class App(TkinterDnD.Tk):
                 ("Ekspor semua ke 1 file", self.export_all, WHITE, INK, False),
                 ("Ekspor halaman ini", self.export_page, ORANGE, NAVY, True)):
             self._button(side, text, command, back, fore, bold).pack(side="bottom", fill="x", pady=self.px(3))
+
+    def toggle_sidebar(self):
+        if self.sidebar[0].winfo_manager():
+            for widget in self.sidebar:
+                widget.pack_forget()
+        else:
+            for widget in self.sidebar:
+                widget.pack(side="left", fill="y", before=self.canvas)
 
     def _status_bar(self):
         bar = tk.Frame(self, bg=WHITE, padx=self.px(14), pady=self.px(6))
