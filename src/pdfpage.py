@@ -50,6 +50,31 @@ def render(path, number):
     return Rendered(image, width * 25.4 / 72, height * 25.4 / 72, count)
 
 
+def parse_pages(text, count):
+    """"1,3,5-8" menjadi [1, 3, 5, 6, 7, 8]."""
+    numbers = set()
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        match = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?", part)
+        first, last = (int(match[1]), int(match[2] or match[1])) if match else (0, 0)
+        if not 1 <= first <= last <= count:
+            raise ConvertError(f"Pilihan halaman \"{part}\" tidak valid. Contoh: 1,3,5-8 (1 sampai {count}).")
+        numbers.update(range(first, last + 1))
+    if not numbers:
+        raise ConvertError("Belum ada halaman yang dipilih.")
+    return sorted(numbers)
+
+
+def format_pages(numbers):
+    """Kebalikan parse_pages: halaman berurutan diringkas menjadi rentang."""
+    runs = []
+    for number in sorted(numbers):
+        if runs and number == runs[-1][1] + 1:
+            runs[-1][1] = number
+        else:
+            runs.append([number, number])
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
 def detect_area(page):
     """Area gambar = bingkai terdalam.
 

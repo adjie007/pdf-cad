@@ -42,10 +42,14 @@ class App(TkinterDnD.Tk):
         self.page_number = tk.StringVar(value="1")
         self.scale = tk.StringVar(value="1")
         self.crop_on = tk.BooleanVar(value=True)
+        self.selection = tk.StringVar()
+        self.included = tk.BooleanVar()
+        self.page_count = 0
         self.format = tk.StringVar(value="dwg")
         self.status = tk.StringVar(value="Pilih file PDF atau arsip (ZIP, RAR, 7z) untuk memulai.")
         self.controls = []
 
+        self.selection.trace_add("write", lambda *_: self._sync_included())
         self._header()
         self._status_bar()
         self._sidebar()
@@ -106,7 +110,7 @@ class App(TkinterDnD.Tk):
 
     def _caption(self, parent, text):
         tk.Label(parent, text=text.upper(), bg=WHITE, fg=MUTED, font=("Segoe UI Semibold", 8)
-                 ).pack(anchor="w", pady=(self.px(16), self.px(6)))
+                 ).pack(anchor="w", pady=(self.px(10), self.px(4)))
 
     def _segments(self, parent, variable, choices, command=None):
         row = tk.Frame(parent, bg=LINE, padx=1, pady=1)
@@ -138,7 +142,8 @@ class App(TkinterDnD.Tk):
         self._caption(side, "Halaman")
         row = tk.Frame(side, bg=WHITE)
         row.pack(fill="x")
-        self.spin = ttk.Spinbox(row, from_=1, to=9999, width=5, textvariable=self.page_number)
+        self.spin = ttk.Spinbox(row, from_=1, to=9999, width=5, textvariable=self.page_number,
+                                command=self.load_page)
         self.spin.pack(side="left")
         self.spin.bind("<Return>", lambda _e: self.load_page())
         self.controls.append(self.spin)
@@ -146,21 +151,31 @@ class App(TkinterDnD.Tk):
         self.total.pack(side="left", padx=self.px(8))
         self._button(row, "Tampilkan", self.load_page).pack(side="right")
 
+        self._caption(side, "Halaman diekspor (contoh: 1,3,5-8)")
+        entry = ttk.Entry(side, textvariable=self.selection)
+        entry.pack(fill="x")
+        check = tk.Checkbutton(side, text="Sertakan halaman yang tampil", variable=self.included,
+                               command=self._toggle_included, bg=WHITE, activebackground=WHITE)
+        check.pack(anchor="w", pady=(self.px(4), 0))
+        self.controls += [entry, check]
+
         self._caption(side, "Frame dan kop")
         self._segments(side, self.crop_on, (("Hapus", True), ("Pertahankan", False)), self._draw_area)
         self._button(side, "Deteksi ulang area", self.reset_area).pack(fill="x")
 
         self._caption(side, "Format keluaran")
         self._segments(side, self.format, (("DWG", "dwg"), ("DXF", "dxf")))
-        self._caption(side, "Faktor skala")
-        entry = ttk.Entry(side, width=9, textvariable=self.scale)
-        entry.pack(anchor="w")
+        row = tk.Frame(side, bg=WHITE)
+        row.pack(fill="x", pady=(self.px(8), 0))
+        tk.Label(row, text="FAKTOR SKALA", bg=WHITE, fg=MUTED, font=("Segoe UI Semibold", 8)).pack(side="left")
+        entry = ttk.Entry(row, width=9, textvariable=self.scale)
+        entry.pack(side="right")
         self.controls.append(entry)
 
         tk.Label(side, text=f"Versi {updater.VERSION}", bg=WHITE, fg=MUTED).pack(side="bottom")
         for text, command, back, fore, bold in (
                 ("Periksa pembaruan", lambda: self.check_update(manual=True), WHITE, INK, False),
-                ("Ekspor semua ke 1 file", self.export_all, WHITE, INK, False),
+                ("Ekspor pilihan ke 1 file", self.export_selected, WHITE, INK, False),
                 ("Ekspor halaman ini", self.export_page, ORANGE, NAVY, True)):
             self._button(side, text, command, back, fore, bold).pack(side="bottom", fill="x", pady=self.px(3))
 
@@ -297,6 +312,8 @@ class App(TkinterDnD.Tk):
         self.title(f"Pdf CAD {updater.VERSION} : {label}")
         self.page_number.set("1")
         self.total.config(text="")
+        self.page_count = 0
+        self.selection.set("")
         self.load_page()
 
     def load_page(self):
@@ -319,10 +336,36 @@ class App(TkinterDnD.Tk):
     def _show(self, result):
         self.shown, self.page, self.detected = result
         self.area = self.detected
+        # Saat file baru dibuka, semua halaman terpilih.
+        if not self.page_count:
+            self.page_count = self.page.page_count
+            self.selection.set(pdfpage.format_pages(range(1, self.page_count + 1)))
+        self._sync_included()
         self.spin.config(to=self.page.page_count)
         self.total.config(text=f"dari {self.page.page_count}")
         self.status.set(f"Halaman {self.shown} siap. Seret di pratinjau untuk mengubah area.")
         self._place()
+
+    # ---- pilihan halaman ----
+    def _selected(self):
+        return pdfpage.parse_pages(self.selection.get(), self.page_count)
+
+    def _sync_included(self):
+        try:
+            self.included.set(self.shown in self._selected())
+        except converter.ConvertError:
+            self.included.set(False)
+
+    def _toggle_included(self):
+        if not self.page:
+            return
+        wanted = self.included.get()
+        try:
+            numbers = set(self._selected())
+        except converter.ConvertError:
+            numbers = set()
+        numbers = numbers | {self.shown} if wanted else numbers - {self.shown}
+        self.selection.set(pdfpage.format_pages(numbers))
 
     # ---- pratinjau dan area potong ----
     def _place(self):
@@ -405,6 +448,10 @@ class App(TkinterDnD.Tk):
         if self.busy or not self.page:
             self.status.set("Tampilkan satu halaman dulu.")
             return
+        # Nomor yang baru diketik ditampilkan dulu, supaya yang diekspor sama dengan yang terlihat.
+        if self.page_number.get().strip() != str(self.shown):
+            self.load_page()
+            return
         scale = self._scale_value()
         target = scale and self._ask_target("Simpan halaman ini", f"hal{self.shown}")
         if not target:
@@ -415,21 +462,27 @@ class App(TkinterDnD.Tk):
                     lambda: converter.convert(pdf, page, target, scale),
                     lambda _r: self.status.set(f"Tersimpan: {target}"))
 
-    def export_all(self):
-        """Semua halaman masuk satu file; tiap halaman memakai area deteksi otomatisnya."""
+    def export_selected(self):
+        """Halaman terpilih masuk satu file; tiap halaman memakai area deteksi otomatisnya."""
         if self.busy or not self.page:
             self.status.set("Buka PDF dulu.")
             return
+        try:
+            numbers = self._selected()
+        except converter.ConvertError as error:
+            messagebox.showwarning("Halaman", str(error))
+            return
         scale = self._scale_value()
-        target = scale and self._ask_target("Simpan semua halaman ke satu file", "semua")
+        suffix = "semua" if len(numbers) == self.page_count else f"{len(numbers)}hal"
+        target = scale and self._ask_target("Simpan halaman terpilih ke satu file", suffix)
         if not target:
             return
-        pdf, count, crop = self.pdf, self.page.page_count, self.crop_on.get()
+        pdf, count, crop = self.pdf, len(numbers), self.crop_on.get()
 
         def task():
             pages = []
-            for number in range(1, count + 1):
-                self._report(f"Membaca halaman {number} dari {count}...")
+            for index, number in enumerate(numbers, 1):
+                self._report(f"Membaca halaman {number} ({index} dari {count})...")
                 page = pdfpage.render(pdf, number)
                 pages.append(converter.Page(number, page.ink, pdfpage.detect_area(page) if crop else None))
             return converter.convert_merged(pdf, pages, target, scale, self._report)
